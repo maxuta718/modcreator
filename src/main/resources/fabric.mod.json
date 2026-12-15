@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "nebulavisual",
+  "version": "${version}",
+  "name": "Nebula Visual",
+  "description": "Minimalist client-side HUD mod for Fabric 1.21.11 with FPS, ping, coordinates, and keystrokes.",
+  "authors": [
+    "Max_xnos"
+  ],
+  "contact": {
+    "homepage": "https://modrinth.com/mod/nebulavisuals",
+    "sources": "https://github.com/maxuta718/modcreator"
+  },
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.nebulavisual.NebulaVisualClient"
+    ]
+  },
+  "mixins": [],
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
