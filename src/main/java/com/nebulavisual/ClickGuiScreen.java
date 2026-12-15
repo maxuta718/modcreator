@@ -1,9 +1,12 @@
 package com.nebulavisual;
 
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.input.CharInput;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
 
 import java.util.ArrayList;
@@ -190,8 +193,11 @@ public class ClickGuiScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (friendInput != null && friendInput.mouseClicked(mouseX, mouseY, button)) {
+    public boolean mouseClicked(Click click, boolean doubleClick) {
+        double mouseX = click.x();
+        double mouseY = click.y();
+        int button = click.button();
+        if (friendInput != null && friendInput.mouseClicked(click, doubleClick)) {
             this.setFocused(friendInput);
             return true;
         }
@@ -233,7 +239,7 @@ public class ClickGuiScreen extends Screen {
             fy += 15;
         }
 
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(click, doubleClick);
     }
 
     private boolean handleColumnClick(
@@ -260,7 +266,8 @@ public class ClickGuiScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyInput input) {
+        int keyCode = input.key();
         if (friendInput != null && friendInput.isFocused()) {
             if (keyCode == 257 || keyCode == 335) { // Enter / Numpad Enter
                 if (ModConfig.addFriend(friendInput.getText())) {
@@ -268,19 +275,19 @@ public class ClickGuiScreen extends Screen {
                 }
                 return true;
             }
-            if (friendInput.keyPressed(keyCode, scanCode, modifiers)) {
+            if (friendInput.keyPressed(input)) {
                 return true;
             }
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(input);
     }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
-        if (friendInput != null && friendInput.isFocused() && friendInput.charTyped(chr, modifiers)) {
+    public boolean charTyped(CharInput input) {
+        if (friendInput != null && friendInput.isFocused() && friendInput.charTyped(input)) {
             return true;
         }
-        return super.charTyped(chr, modifiers);
+        return super.charTyped(input);
     }
 
     @Override

@@ -20,6 +20,7 @@ import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ActionResult;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.EntityHitResult;
 import org.lwjgl.glfw.GLFW;
 
@@ -59,7 +60,7 @@ public class NebulaVisualClient implements ClientModInitializer {
                 "key.nebulavisual.clickgui",
                 InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT,
-                "category.nebulavisual.main"
+                KeyBinding.Category.create(Identifier.of("nebulavisual", "main"))
         ));
 
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
