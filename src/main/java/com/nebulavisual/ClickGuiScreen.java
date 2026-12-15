@@ -33,6 +33,9 @@ public class ClickGuiScreen extends Screen {
     private TextFieldWidget friendInput;
     private int friendsColX;
     private int friendsColY;
+    private String draggingWidget;
+    private double dragOffsetX;
+    private double dragOffsetY;
 
     public ClickGuiScreen() {
         super(Text.literal("Nebula Visual ClickGUI"));
@@ -101,6 +104,7 @@ public class ClickGuiScreen extends Screen {
         renderToggleColumn(context, startX, startY, "HUD", hudEntries, mouseX, mouseY);
         renderToggleColumn(context, startX + COL_WIDTH + COL_GAP, startY, "Visuals", visualEntries, mouseX, mouseY);
         renderFriendsColumn(context, friendsColX, friendsColY, mouseX, mouseY);
+        renderHudDragOverlay(context, cfg, mouseX, mouseY);
 
         if (friendInput != null) {
             friendInput.render(context, mouseX, mouseY, delta);
@@ -144,6 +148,78 @@ public class ClickGuiScreen extends Screen {
 
             rowY += ROW_HEIGHT;
         }
+    }
+
+    private void renderHudDragOverlay(DrawContext context, ModConfig.Data cfg, int mouseX, int mouseY) {
+        net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+        if (client == null) return;
+
+        if (cfg.watermark) {
+            int fpsW = cfg.fpsPing
+                    ? this.textRenderer.getWidth(" | " + client.getCurrentFps() + " FPS | " + getPing(client) + " ms")
+                    : 0;
+            int xyzW = cfg.xyz
+                    ? this.textRenderer.getWidth(" | " + formatCoordinate(client.player == null ? 0 : client.player.getX()) +
+                      " " + formatCoordinate(client.player == null ? 0 : client.player.getY()) +
+                      " " + formatCoordinate(client.player == null ? 0 : client.player.getZ()))
+                    : 0;
+            int w = 20 + 8 + this.textRenderer.getWidth("NebulaVisuals") + fpsW + xyzW + 14;
+            int x = clamp(cfg.watermarkPos.x, 8, w, this.width);
+            int y = clamp(cfg.watermarkPos.y, 8, 22, this.height);
+            drawDragRect(context, x, y, w, 22, "Watermark", mouseX, mouseY);
+        }
+        if (cfg.keystrokes) {
+            int x = clamp(cfg.keystrokesPos.x, 8, 64, this.width);
+            int y = clamp(cfg.keystrokesPos.y, this.height - 82, 74, this.height);
+            drawDragRect(context, x, y, 64, 74, "Keystrokes", mouseX, mouseY);
+        }
+        if (cfg.cps) {
+            int w = this.textRenderer.getWidth("CPS: 0 LMB | 0 RMB") + 12;
+            int x = clamp(cfg.cpsPos.x, 8, w, 15, this.width);
+            int y = clamp(cfg.cpsPos.y, 8, 15, 15, this.height);
+            drawDragRect(context, x, y, w, 15, "CPS", mouseX, mouseY);
+        }
+        if (cfg.armorHud) {
+            int x = clamp(cfg.armorPos.x, this.width - 96, 96, this.width);
+            int y = clamp(cfg.armorPos.y, this.height - 94, 94, this.height);
+            drawDragRect(context, x, y, 96, 94, "Armor", mouseX, mouseY);
+        }
+        if (cfg.potionHud) {
+            int x = clamp(cfg.potionPos.x, this.width - 150, 150, this.width);
+            int y = clamp(cfg.potionPos.y, 8, 80, this.height);
+            drawDragRect(context, x, y, 150, 80, "Potions", mouseX, mouseY);
+        }
+        if (cfg.targetHud) {
+            int x = clamp(cfg.targetPos.x, this.width / 2 + 12, 136, this.width);
+            int y = clamp(cfg.targetPos.y, this.height / 2 - 17, 34, this.height);
+            drawDragRect(context, x, y, 136, 34, "Target", mouseX, mouseY);
+        }
+    }
+
+    private void drawDragRect(DrawContext context, int x, int y, int w, int h, String label, int mouseX, int mouseY) {
+        boolean hovered = mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h;
+        int color = hovered || label.equals(draggingWidget) ? 0xFFB879FF : 0xA0A98BF4;
+        drawBorder(context, x, y, w, h, color);
+        context.drawTextWithShadow(this.textRenderer, label, x + 3, y + 3, 0xFFFFFFFF);
+    }
+
+    private int getPing(net.minecraft.client.MinecraftClient client) {
+        if (client.player == null || client.getNetworkHandler() == null) return 0;
+        var entry = client.getNetworkHandler().getPlayerListEntry(client.player.getUuid());
+        return entry != null ? entry.getLatency() : 0;
+    }
+
+    private String formatCoordinate(double value) {
+        return String.format(java.util.Locale.ROOT, "%.1f", value).replace('.', ',');
+    }
+
+    private int clamp(int configured, int defaultValue, int size, int screenSize) {
+        int value = configured >= 0 ? configured : defaultValue;
+        return Math.max(0, Math.min(value, Math.max(0, screenSize - size)));
+    }
+
+    private int clamp(int configured, int defaultValue, int w, int h, int screenSize) {
+        return clamp(configured, defaultValue, w, screenSize);
     }
 
     private void renderFriendsColumn(DrawContext context, int x, int y, int mouseX, int mouseY) {
@@ -197,6 +273,9 @@ public class ClickGuiScreen extends Screen {
         double mouseX = click.x();
         double mouseY = click.y();
         int button = click.button();
+        if (button == 0 && startWidgetDrag(mouseX, mouseY)) {
+            return true;
+        }
         if (friendInput != null && friendInput.mouseClicked(click, doubleClick)) {
             this.setFocused(friendInput);
             return true;
@@ -242,6 +321,67 @@ public class ClickGuiScreen extends Screen {
         return super.mouseClicked(click, doubleClick);
     }
 
+    private boolean startWidgetDrag(double mouseX, double mouseY) {
+        ModConfig.Data cfg = ModConfig.get();
+        net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+        if (client == null) return false;
+
+        if (cfg.watermark) {
+            int fpsW = cfg.fpsPing
+                    ? this.textRenderer.getWidth(" | " + client.getCurrentFps() + " FPS | " + getPing(client) + " ms")
+                    : 0;
+            int xyzW = cfg.xyz
+                    ? this.textRenderer.getWidth(" | " + formatCoordinate(client.player == null ? 0 : client.player.getX()) +
+                      " " + formatCoordinate(client.player == null ? 0 : client.player.getY()) +
+                      " " + formatCoordinate(client.player == null ? 0 : client.player.getZ()))
+                    : 0;
+            int w = 20 + 8 + this.textRenderer.getWidth("NebulaVisuals") + fpsW + xyzW + 14;
+            int x = clamp(cfg.watermarkPos.x, 8, w, this.width);
+            int y = clamp(cfg.watermarkPos.y, 8, 22, this.height);
+            if (hit(mouseX, mouseY, x, y, w, 22)) return beginDrag("Watermark", cfg.watermarkPos, mouseX, mouseY, x, y);
+        }
+        if (cfg.keystrokes) {
+            int x = clamp(cfg.keystrokesPos.x, 8, 64, this.width);
+            int y = clamp(cfg.keystrokesPos.y, this.height - 82, 74, this.height);
+            if (hit(mouseX, mouseY, x, y, 64, 74)) return beginDrag("Keystrokes", cfg.keystrokesPos, mouseX, mouseY, x, y);
+        }
+        if (cfg.cps) {
+            int w = this.textRenderer.getWidth("CPS: 0 LMB | 0 RMB") + 12;
+            int x = clamp(cfg.cpsPos.x, 8, w, this.width);
+            int y = clamp(cfg.cpsPos.y, 8, 15, this.height);
+            if (hit(mouseX, mouseY, x, y, w, 15)) return beginDrag("CPS", cfg.cpsPos, mouseX, mouseY, x, y);
+        }
+        if (cfg.armorHud) {
+            int x = clamp(cfg.armorPos.x, this.width - 96, 96, this.width);
+            int y = clamp(cfg.armorPos.y, this.height - 94, 94, this.height);
+            if (hit(mouseX, mouseY, x, y, 96, 94)) return beginDrag("Armor", cfg.armorPos, mouseX, mouseY, x, y);
+        }
+        if (cfg.potionHud) {
+            int x = clamp(cfg.potionPos.x, this.width - 150, 150, this.width);
+            int y = clamp(cfg.potionPos.y, 8, 80, this.height);
+            if (hit(mouseX, mouseY, x, y, 150, 80)) return beginDrag("Potions", cfg.potionPos, mouseX, mouseY, x, y);
+        }
+        if (cfg.targetHud) {
+            int x = clamp(cfg.targetPos.x, this.width / 2 + 12, 136, this.width);
+            int y = clamp(cfg.targetPos.y, this.height / 2 - 17, 34, this.height);
+            if (hit(mouseX, mouseY, x, y, 136, 34)) return beginDrag("Target", cfg.targetPos, mouseX, mouseY, x, y);
+        }
+        return false;
+    }
+
+    private boolean hit(double mouseX, double mouseY, int x, int y, int w, int h) {
+        return mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h;
+    }
+
+    private boolean beginDrag(String name, ModConfig.HudPosition pos, double mouseX, double mouseY, int x, int y) {
+        draggingWidget = name;
+        dragOffsetX = mouseX - x;
+        dragOffsetY = mouseY - y;
+        if (pos.x < 0) pos.x = x;
+        if (pos.y < 0) pos.y = y;
+        return true;
+    }
+
     private boolean handleColumnClick(
             int x,
             int y,
@@ -280,6 +420,74 @@ public class ClickGuiScreen extends Screen {
             }
         }
         return super.keyPressed(input);
+    }
+
+    @Override
+    public boolean mouseDragged(Click click, double offsetX, double offsetY) {
+        if (draggingWidget == null) {
+            return super.mouseDragged(click, offsetX, offsetY);
+        }
+        ModConfig.Data cfg = ModConfig.get();
+        ModConfig.HudPosition pos = switch (draggingWidget) {
+            case "Keystrokes" -> cfg.keystrokesPos;
+            case "CPS" -> cfg.cpsPos;
+            case "Armor" -> cfg.armorPos;
+            case "Potions" -> cfg.potionPos;
+            case "Target" -> cfg.targetPos;
+            default -> cfg.watermarkPos;
+        };
+
+        int w = widgetWidth(draggingWidget, cfg);
+        int h = widgetHeight(draggingWidget);
+        int x = (int) (click.x() - dragOffsetX);
+        int y = (int) (click.y() - dragOffsetY);
+        pos.x = Math.max(0, Math.min(x, Math.max(0, this.width - w)));
+        pos.y = Math.max(0, Math.min(y, Math.max(0, this.height - h)));
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(Click click) {
+        if (draggingWidget != null) {
+            draggingWidget = null;
+            ModConfig.save();
+            return true;
+        }
+        return super.mouseReleased(click);
+    }
+
+    private int widgetWidth(String name, ModConfig.Data cfg) {
+        return switch (name) {
+            case "Keystrokes" -> 64;
+            case "CPS" -> this.textRenderer.getWidth("CPS: 0 LMB | 0 RMB") + 12;
+            case "Armor" -> 96;
+            case "Potions" -> 150;
+            case "Target" -> 136;
+            default -> 20 + 8 + this.textRenderer.getWidth("NebulaVisuals") +
+                    (cfg.fpsPing ? this.textRenderer.getWidth(" | " + getFpsPlaceholder() + " FPS | " + getPingPlaceholder() + " ms") : 0) +
+                    (cfg.xyz ? this.textRenderer.getWidth(" | -8,5 -60,0 -1,5") : 0) + 14;
+        };
+    }
+
+    private int widgetHeight(String name) {
+        return switch (name) {
+            case "Keystrokes" -> 74;
+            case "CPS" -> 15;
+            case "Armor" -> 94;
+            case "Potions" -> 80;
+            case "Target" -> 34;
+            default -> 22;
+        };
+    }
+
+    private String getFpsPlaceholder() {
+        net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+        return client == null ? "0" : String.valueOf(client.getCurrentFps());
+    }
+
+    private String getPingPlaceholder() {
+        net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+        return client == null ? "0" : String.valueOf(getPing(client));
     }
 
     @Override

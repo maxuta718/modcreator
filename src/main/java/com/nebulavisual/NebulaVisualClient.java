@@ -28,6 +28,7 @@ import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
 
 public class NebulaVisualClient implements ClientModInitializer {
 
@@ -39,6 +40,8 @@ public class NebulaVisualClient implements ClientModInitializer {
     private static final int TEXT_DARK = 0xFF0B0D12;
     private static final int WATERMARK_BG = 0xE607080B;
     private static final int WATERMARK_BORDER = 0xFF1E222B;
+    private static final int NEBULA_ACCENT = 0xFFB879FF;
+    private static final int NEBULA_BADGE = 0xFF8B5CF6;
     private static final int FRIEND_ACCENT = 0xFFA3BE8C;
     private static final int ENEMY_ACCENT = 0xFFBF616A;
 
@@ -127,64 +130,37 @@ public class NebulaVisualClient implements ClientModInitializer {
         int screenW = client.getWindow().getScaledWidth();
         int screenH = client.getWindow().getScaledHeight();
 
-        int nextTopY = 8;
-
-        // 1. Чёрный водяной знак "Nebula Visual" в левом верхнем углу
+        // 1. Compact Nebula watermark capsule
         if (cfg.watermark) {
-            String watermark = "Nebula Visual";
-            int wmX = 8;
-            int wmY = nextTopY;
-            int wmW = textRenderer.getWidth(watermark) + 12;
-            int wmH = 16;
-            context.fill(wmX, wmY, wmX + wmW, wmY + wmH, WATERMARK_BG);
-            drawBorder(context, wmX, wmY, wmW, wmH, WATERMARK_BORDER);
-            context.drawText(textRenderer, watermark, wmX + 6, wmY + 4, TEXT_LIGHT, false);
-            nextTopY = wmY + wmH + 4;
+            int fpsPingTextW = cfg.fpsPing
+                    ? textRenderer.getWidth(" | " + client.getCurrentFps() + " FPS | " + getPing(client) + " ms")
+                    : 0;
+            int coordsTextW = cfg.xyz
+                    ? textRenderer.getWidth(" | " + formatCoordinate(client.player.getX()) + " " +
+                      formatCoordinate(client.player.getY()) + " " + formatCoordinate(client.player.getZ()))
+                    : 0;
+            int wmW = 20 + 8 + textRenderer.getWidth("NebulaVisuals") + fpsPingTextW + coordsTextW + 14;
+            int wmX = clampPosition(cfg.watermarkPos.x, 8, wmW, screenW);
+            int wmY = clampPosition(cfg.watermarkPos.y, 8, 22, screenH);
+            renderWatermarkAt(context, textRenderer, client, wmX, wmY);
         }
 
-        // 2. FPS и Ping под водяным знаком
-        if (cfg.fpsPing) {
-            int fps = client.getCurrentFps();
-            int ping = getPing(client);
-            String statsLine = "FPS: " + fps + "  |  Ping: " + ping + "ms";
-            int statsX = 8;
-            int statsY = nextTopY;
-            int statsW = textRenderer.getWidth(statsLine) + 12;
-            int statsH = 15;
-            context.fill(statsX, statsY, statsX + statsW, statsY + statsH, PANEL_BG);
-            drawBorder(context, statsX, statsY, statsW, statsH, WATERMARK_BORDER);
-            context.drawText(textRenderer, statsLine, statsX + 6, statsY + 3, TEXT_MUTED, false);
-            nextTopY = statsY + statsH + 7;
-        } else {
-            nextTopY += 3;
-        }
-
-        // 3. Координаты XYZ в левом нижнем углу
-        if (cfg.xyz) {
-            int x = (int) Math.floor(client.player.getX());
-            int y = (int) Math.floor(client.player.getY());
-            int z = (int) Math.floor(client.player.getZ());
-            String xyzLine = "XYZ: " + x + "  " + y + "  " + z;
-            int xyzX = 8;
-            int xyzY = screenH - 23;
-            int xyzW = textRenderer.getWidth(xyzLine) + 12;
-            int xyzH = 15;
-            context.fill(xyzX, xyzY, xyzX + xyzW, xyzY + xyzH, PANEL_BG);
-            drawBorder(context, xyzX, xyzY, xyzW, xyzH, WATERMARK_BORDER);
-            context.drawText(textRenderer, xyzLine, xyzX + 6, xyzY + 3, TEXT_LIGHT, false);
-        }
-
-        // 4. Keystrokes (W, A, S, D, SPACE) и CPS
-        int afterKeysY = nextTopY;
+        // 2. Keystrokes
         if (cfg.keystrokes) {
-            afterKeysY = renderKeystrokes(context, textRenderer, client.options, 8, nextTopY) + 4;
+            int keyW = 64;
+            int keyH = 74;
+            int x = clampPosition(cfg.keystrokesPos.x, 8, keyW, screenW);
+            int y = clampPosition(cfg.keystrokesPos.y, screenH - keyH - 8, keyH, screenH);
+            renderKeystrokes(context, textRenderer, client.options, x, y);
         }
+
+        // 3. CPS
         if (cfg.cps) {
             String cpsLine = "CPS: " + leftClicks.size() + " LMB | " + rightClicks.size() + " RMB";
-            int cpsX = 8;
-            int cpsY = afterKeysY;
             int cpsW = textRenderer.getWidth(cpsLine) + 12;
             int cpsH = 15;
+            int cpsX = clampPosition(cfg.cpsPos.x, 8, cpsW, screenW);
+            int cpsY = clampPosition(cfg.cpsPos.y, 8, cpsH, screenH);
             context.fill(cpsX, cpsY, cpsX + cpsW, cpsY + cpsH, PANEL_BG);
             drawBorder(context, cpsX, cpsY, cpsW, cpsH, WATERMARK_BORDER);
             context.drawText(textRenderer, cpsLine, cpsX + 6, cpsY + 3, TEXT_LIGHT, false);
@@ -192,18 +168,64 @@ public class NebulaVisualClient implements ClientModInitializer {
 
         // 5. Armor HUD
         if (cfg.armorHud) {
-            drawArmorHud(context, textRenderer, client.player, screenW, screenH);
+            drawArmorHud(context, textRenderer, client.player, screenW, screenH, cfg.armorPos);
         }
 
         // 6. Potion HUD
         if (cfg.potionHud) {
-            drawPotionHud(context, textRenderer, client.player, screenW);
+            drawPotionHud(context, textRenderer, client.player, screenW, screenH, cfg.potionPos);
         }
 
         // 7. Target HUD + статус друга
         if (cfg.targetHud && lastTarget != null) {
-            drawTargetHud(context, textRenderer, lastTarget, cfg.friendTag, screenW, screenH);
+            drawTargetHud(context, textRenderer, lastTarget, cfg.friendTag, screenW, screenH, cfg.targetPos);
         }
+    }
+
+    private int renderWatermark(DrawContext context, TextRenderer tr, MinecraftClient client, int screenW, int screenH) {
+        int x = clampPosition(ModConfig.get().watermarkPos.x, 8, 1, screenW);
+        int y = clampPosition(ModConfig.get().watermarkPos.y, 8, 18, screenH);
+        return renderWatermarkAt(context, tr, client, x, y);
+    }
+
+    private int renderWatermarkAt(DrawContext context, TextRenderer tr, MinecraftClient client, int x, int y) {
+        ModConfig.Data cfg = ModConfig.get();
+        String fpsPing = cfg.fpsPing ? " | " + client.getCurrentFps() + " FPS | " + getPing(client) + " ms" : "";
+        String coords = cfg.xyz
+                ? " | " + formatCoordinate(client.player.getX()) + " " +
+                  formatCoordinate(client.player.getY()) + " " + formatCoordinate(client.player.getZ())
+                : "";
+        String title = "NebulaVisuals";
+        int badgeW = 20;
+        int titleW = tr.getWidth(title);
+        int detailsW = tr.getWidth(fpsPing + coords);
+        int w = badgeW + 8 + titleW + (fpsPing.isEmpty() && coords.isEmpty() ? 0 : detailsW) + 14;
+        int h = 22;
+
+        drawRoundedPanel(context, x, y, w, h, 5, WATERMARK_BG);
+        drawRoundedBorder(context, x, y, w, h, 5, NEBULA_ACCENT);
+
+        int badgeX = x + 4;
+        int badgeY = y + 3;
+        drawRoundedPanel(context, badgeX, badgeY, 16, 16, 4, NEBULA_BADGE);
+        String n = "N";
+        context.drawText(tr, n, badgeX + (16 - tr.getWidth(n)) / 2, badgeY + 4, 0xFFFFFFFF, false);
+
+        int textX = badgeX + 16 + 7;
+        context.drawText(tr, title, textX, y + 7, TEXT_LIGHT, false);
+        textX += titleW;
+        if (!fpsPing.isEmpty()) {
+            context.drawText(tr, fpsPing, textX, y + 7, TEXT_MUTED, false);
+            textX += tr.getWidth(fpsPing);
+        }
+        if (!coords.isEmpty()) {
+            context.drawText(tr, coords, textX, y + 7, TEXT_MUTED, false);
+        }
+        return w;
+    }
+
+    private String formatCoordinate(double value) {
+        return String.format(Locale.ROOT, "%.1f", value).replace('.', ',');
     }
 
     private int renderKeystrokes(DrawContext context, TextRenderer textRenderer, GameOptions options, int x, int y) {
@@ -217,12 +239,16 @@ public class NebulaVisualClient implements ClientModInitializer {
         drawKey(context, textRenderer, "S", options.backKey.isPressed(), x + keySize + gap, row2Y, keySize, keySize);
         drawKey(context, textRenderer, "D", options.rightKey.isPressed(), x + (keySize + gap) * 2, row2Y, keySize, keySize);
 
-        int spaceY = row2Y + keySize + gap;
-        int spaceW = keySize * 3 + gap * 2;
-        int spaceH = 14;
-        drawKey(context, textRenderer, "SPACE", options.jumpKey.isPressed(), x, spaceY, spaceW, spaceH);
+        int mouseY = row2Y + keySize + gap;
+        int mouseW = (keySize * 3 + gap * 2 - gap) / 2;
+        drawKey(context, textRenderer, "LMB", prevAttackDown, x, mouseY, mouseW, 16);
+        drawKey(context, textRenderer, "RMB", prevUseDown, x + mouseW + gap, mouseY, mouseW, 16);
 
-        return spaceY + spaceH;
+        int spaceY = mouseY + 16 + gap;
+        int spaceW = keySize * 3 + gap * 2;
+        drawKey(context, textRenderer, "SPACE", options.jumpKey.isPressed(), x, spaceY, spaceW, 16);
+
+        return spaceY + 16;
     }
 
     private void drawKey(DrawContext context, TextRenderer textRenderer, String label, boolean pressed,
@@ -237,7 +263,7 @@ public class NebulaVisualClient implements ClientModInitializer {
         context.drawText(textRenderer, label, textX, textY, fg, false);
     }
 
-    private void drawArmorHud(DrawContext context, TextRenderer tr, ClientPlayerEntity player, int screenW, int screenH) {
+    private void drawArmorHud(DrawContext context, TextRenderer tr, ClientPlayerEntity player, int screenW, int screenH, ModConfig.HudPosition pos) {
         List<ItemStack> pieces = List.of(
                 player.getMainHandStack(),
                 player.getEquippedStack(EquipmentSlot.HEAD),
@@ -246,8 +272,8 @@ public class NebulaVisualClient implements ClientModInitializer {
                 player.getEquippedStack(EquipmentSlot.FEET)
         );
 
-        int x = screenW - 96;
-        int y = screenH - 94;
+        int x = clampPosition(pos.x, screenW - 96, 96, screenW);
+        int y = clampPosition(pos.y, screenH - 94, 94, screenH);
         for (ItemStack stack : pieces) {
             if (stack.isEmpty()) {
                 y += 16;
@@ -262,17 +288,17 @@ public class NebulaVisualClient implements ClientModInitializer {
         }
     }
 
-    private void drawPotionHud(DrawContext context, TextRenderer tr, ClientPlayerEntity player, int screenW) {
+    private void drawPotionHud(DrawContext context, TextRenderer tr, ClientPlayerEntity player, int screenW, int screenH, ModConfig.HudPosition pos) {
         Collection<StatusEffectInstance> effects = player.getStatusEffects();
         if (effects.isEmpty()) return;
 
-        int y = 8;
+        int y = clampPosition(pos.y, 8, effects.size() * 16, screenH);
         for (StatusEffectInstance effect : effects) {
             String name = effect.getEffectType().value().getName().getString();
             int seconds = Math.max(0, effect.getDuration() / 20);
             String line = name + " (" + seconds + "s)";
             int w = tr.getWidth(line) + 10;
-            int x = screenW - w - 8;
+            int x = clampPosition(pos.x, screenW - w - 8, w, screenW);
             context.fill(x, y, x + w, y + 14, PANEL_BG);
             drawBorder(context, x, y, w, 14, WATERMARK_BORDER);
             context.drawText(tr, line, x + 5, y + 3, TEXT_MUTED, false);
@@ -286,7 +312,8 @@ public class NebulaVisualClient implements ClientModInitializer {
             LivingEntity target,
             boolean showFriendTag,
             int screenW,
-            int screenH
+            int screenH,
+            ModConfig.HudPosition pos
     ) {
         String rawName = target.getName().getString();
         boolean isFriend = target instanceof PlayerEntity && ModConfig.isFriend(rawName);
@@ -294,8 +321,8 @@ public class NebulaVisualClient implements ClientModInitializer {
 
         int boxW = Math.max(120, tr.getWidth(header) + 16);
         int boxH = 34;
-        int x = screenW / 2 + 12;
-        int y = screenH / 2 - 17;
+        int x = clampPosition(pos.x, screenW / 2 + 12, boxW, screenW);
+        int y = clampPosition(pos.y, screenH / 2 - 17, boxH, screenH);
 
         int accent = isFriend ? FRIEND_ACCENT : ENEMY_ACCENT;
 
@@ -325,6 +352,26 @@ public class NebulaVisualClient implements ClientModInitializer {
         context.fill(x, y + h - 1, x + w, y + h, color);
         context.fill(x, y, x + 1, y + h, color);
         context.fill(x + w - 1, y, x + w, y + h, color);
+    }
+
+    private void drawRoundedPanel(DrawContext context, int x, int y, int w, int h, int radius, int color) {
+        radius = Math.min(radius, Math.min(w, h) / 2);
+        context.fill(x + radius, y, x + w - radius, y + h, color);
+        context.fill(x, y + radius, x + w, y + h - radius, color);
+        context.fill(x + radius, y + radius, x + w - radius, y + h - radius, color);
+    }
+
+    private void drawRoundedBorder(DrawContext context, int x, int y, int w, int h, int radius, int color) {
+        radius = Math.min(radius, Math.min(w, h) / 2);
+        context.fill(x + radius, y, x + w - radius, y + 1, color);
+        context.fill(x + radius, y + h - 1, x + w - radius, y + h, color);
+        context.fill(x, y + radius, x + 1, y + h - radius, color);
+        context.fill(x + w - 1, y + radius, x + w, y + h - radius, color);
+    }
+
+    private int clampPosition(int configured, int defaultValue, int size, int screenSize) {
+        int value = configured >= 0 ? configured : defaultValue;
+        return Math.max(0, Math.min(value, Math.max(0, screenSize - size)));
     }
 
     private int getPing(MinecraftClient client) {

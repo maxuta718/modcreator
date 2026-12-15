@@ -28,7 +28,18 @@ public class ModConfig {
         public boolean potionHud = true;
         public boolean targetHud = true;
         public boolean friendTag = true;
+        public HudPosition watermarkPos = new HudPosition();
+        public HudPosition keystrokesPos = new HudPosition();
+        public HudPosition cpsPos = new HudPosition();
+        public HudPosition armorPos = new HudPosition();
+        public HudPosition potionPos = new HudPosition();
+        public HudPosition targetPos = new HudPosition();
         public Set<String> friends = new LinkedHashSet<>();
+    }
+
+    public static class HudPosition {
+        public int x = -1;
+        public int y = -1;
     }
 
     private static Data data = new Data();
@@ -39,6 +50,7 @@ public class ModConfig {
 
     public static void load() {
         if (!Files.exists(CONFIG_PATH)) {
+            ensurePositions();
             save();
             return;
         }
@@ -50,6 +62,7 @@ public class ModConfig {
                 if (data.friends == null) {
                     data.friends = new LinkedHashSet<>();
                 }
+                ensurePositions();
             }
         } catch (IOException ignored) {
         }
@@ -61,6 +74,15 @@ public class ModConfig {
             Files.writeString(CONFIG_PATH, GSON.toJson(data), StandardCharsets.UTF_8);
         } catch (IOException ignored) {
         }
+    }
+
+    private static void ensurePositions() {
+        if (data.watermarkPos == null) data.watermarkPos = new HudPosition();
+        if (data.keystrokesPos == null) data.keystrokesPos = new HudPosition();
+        if (data.cpsPos == null) data.cpsPos = new HudPosition();
+        if (data.armorPos == null) data.armorPos = new HudPosition();
+        if (data.potionPos == null) data.potionPos = new HudPosition();
+        if (data.targetPos == null) data.targetPos = new HudPosition();
     }
 
     public static boolean addFriend(String rawName) {
