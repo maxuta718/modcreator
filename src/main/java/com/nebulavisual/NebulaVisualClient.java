@@ -8,9 +8,7 @@ import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.option.GameOptions;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.RenderTickCounter;
@@ -310,4 +308,29 @@ public class NebulaVisualClient implements ClientModInitializer {
                 ? Math.max(0f, Math.min(1f, target.getHealth() / target.getMaxHealth()))
                 : 0f;
         int barW = boxW - 12;
-        context.fill(x + 6, y + 17, x + 6 + barW, y + 22, 0xFF1
+        context.fill(x + 6, y + 17, x + 6 + barW, y + 22, 0xFF1E222B);
+
+        int hpW = Math.round(barW * hpRatio);
+        if (hpW > 0) {
+            context.fill(x + 6, y + 17, x + 6 + hpW, y + 22, accent);
+        }
+
+        String hpText = String.format("%.1f HP", target.getHealth());
+        context.drawText(tr, hpText, x + 6, y + 24, TEXT_MUTED, false);
+    }
+
+    private void drawBorder(DrawContext context, int x, int y, int w, int h, int color) {
+        context.fill(x, y, x + w, y + 1, color);
+        context.fill(x, y + h - 1, x + w, y + h, color);
+        context.fill(x, y, x + 1, y + h, color);
+        context.fill(x + w - 1, y, x + w, y + h, color);
+    }
+
+    private int getPing(MinecraftClient client) {
+        if (client.player == null || client.getNetworkHandler() == null) {
+            return 0;
+        }
+        var entry = client.getNetworkHandler().getPlayerListEntry(client.player.getUuid());
+        return entry != null ? entry.getLatency() : 0;
+    }
+}
