@@ -89,8 +89,8 @@
     }
 
     input.w-user { width: 130px; }
-    input.w-repo { width: 165px; }
-    input.w-token { width: 210px; }
+    input.w-repo { width: 155px; }
+    input.w-token { width: 220px; }
 
     button {
       background-color: var(--btn-secondary);
@@ -130,16 +130,6 @@
     button.danger-btn:hover:not(:disabled) {
       background-color: #5a1d1d;
       border-color: #9e2a2b;
-    }
-
-    button.help-btn {
-      background-color: #2b323b;
-      border-color: #465466;
-      color: #9cdcfe;
-    }
-
-    button.help-btn:hover:not(:disabled) {
-      background-color: #36404d;
     }
 
     .conn-status {
@@ -284,4 +274,709 @@
 
     .sidebar-buttons button {
       padding: 4px 7px;
-      font
+      font-size: 11px;
+    }
+
+    .file-tree {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 0;
+    }
+
+    .tree-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      cursor: pointer;
+      color: var(--text-main);
+      font-size: 12px;
+      line-height: 1.4;
+      border-left: 2px solid transparent;
+    }
+
+    .tree-item:hover {
+      background-color: var(--bg-hover);
+    }
+
+    .tree-item.active {
+      background-color: var(--bg-active);
+      color: var(--text-bright);
+      border-left-color: var(--accent);
+    }
+
+    .tree-item .icon {
+      width: 14px;
+      text-align: center;
+      flex-shrink: 0;
+      opacity: 0.85;
+    }
+
+    .tree-item .name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    .tree-empty {
+      padding: 16px 12px;
+      color: var(--text-muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    /* Права частина: редактор + лог */
+    .editor-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background-color: var(--bg-panel);
+    }
+
+    #editor-container {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+    }
+
+    .status-log {
+      height: 120px;
+      min-height: 85px;
+      max-height: 220px;
+      border-top: 1px solid var(--border);
+      background-color: #181818;
+      padding: 7px 12px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
+
+    .log-line {
+      color: var(--text-muted);
+      word-break: break-word;
+    }
+
+    .log-line.info { color: #9cdcfe; }
+    .log-line.ok { color: var(--success); }
+    .log-line.warn { color: var(--warning); }
+    .log-line.err { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Панель підключення до GitHub -->
+    <div class="auth-bar">
+      <div class="auth-group">
+        <label for="gh-owner">Owner</label>
+        <input id="gh-owner" class="w-user" type="text" placeholder="maxuta718" />
+      </div>
+      <div class="auth-group">
+        <label for="gh-repo">Repo</label>
+        <input id="gh-repo" class="w-repo" type="text" placeholder="modcreator" />
+      </div>
+      <div class="auth-group">
+        <label for="gh-token">PAT Token</label>
+        <input id="gh-token" class="w-token" type="password" placeholder="ghp_..." autocomplete="off" />
+      </div>
+      <button id="btn-connect" class="primary">Підключити</button>
+      <button id="btn-disconnect" class="danger-btn" title="Очистити збережений токен">Вийти</button>
+
+      <div class="conn-status">
+        <span id="conn-dot" class="dot"></span>
+        <span id="conn-text">Не підключено</span>
+      </div>
+    </div>
+
+    <!-- Панель дій з файлом і збіркою -->
+    <div class="action-bar">
+      <div class="action-left">
+        <div class="current-file-path" id="current-file">Файл не вибрано</div>
+        <button id="btn-save" class="primary" disabled title="Зберегти файл у гілку main">Зберегти в main</button>
+        <button id="btn-run-wf" disabled title="Запустити GitHub Actions workflow">Запустити збірку</button>
+      </div>
+      <div class="action-right">
+        <div class="workflow-box" title="Статус останнього запуску GitHub Actions">
+          <span id="wf-dot" class="dot"></span>
+          <span id="wf-status">Actions: —</span>
+        </div>
+        <a id="btn-download-jar" class="download-link" href="#" target="_blank" rel="noopener noreferrer">
+          Завантажити .jar
+        </a>
+      </div>
+    </div>
+
+    <!-- Основна робоча область -->
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <div class="sidebar-title-row">
+            <span>Файли репозиторію</span>
+            <span id="branch-label">main</span>
+          </div>
+          <div class="sidebar-buttons">
+            <button id="btn-refresh" disabled>Оновити</button>
+            <button id="btn-new-file" disabled>+ Файл</button>
+            <button id="btn-rename-file" disabled>Перейменувати</button>
+            <button id="btn-delete-file" class="danger-btn" disabled>Видалити</button>
+          </div>
+        </div>
+        <div id="file-tree" class="file-tree">
+          <div class="tree-empty">
+            Введіть <strong>Owner</strong>, <strong>Repo</strong> та <strong>PAT Token</strong> зверху й натисніть <strong>Підключити</strong>.
+          </div>
+        </div>
+      </aside>
+
+      <main class="editor-area">
+        <div id="editor-container"></div>
+        <div id="status-log" class="status-log">
+          <div class="log-line info">[IDE] Готово до підключення до GitHub API. Токен зберігається лише у localStorage браузера.</div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.47.0/min/vs/loader.min.js"></script>
+  <script>
+    const STORAGE_KEYS = {
+      owner: 'mc_ide_gh_owner',
+      repo: 'mc_ide_gh_repo',
+      token: 'mc_ide_gh_token',
+      draftPrefix: 'mc_ide_draft_'
+    };
+
+    const state = {
+      owner: '',
+      repo: '',
+      token: '',
+      branch: 'main',
+      tree: [],
+      activePath: null,
+      activeSha: null,
+      isDirty: false,
+      editor: null,
+      monacoReady: false,
+      wfTimer: null
+    };
+
+    const el = {
+      owner: document.getElementById('gh-owner'),
+      repo: document.getElementById('gh-repo'),
+      token: document.getElementById('gh-token'),
+      btnConnect: document.getElementById('btn-connect'),
+      btnDisconnect: document.getElementById('btn-disconnect'),
+      connDot: document.getElementById('conn-dot'),
+      connText: document.getElementById('conn-text'),
+      currentFile: document.getElementById('current-file'),
+      btnSave: document.getElementById('btn-save'),
+      btnRunWf: document.getElementById('btn-run-wf'),
+      wfDot: document.getElementById('wf-dot'),
+      wfStatus: document.getElementById('wf-status'),
+      btnDownloadJar: document.getElementById('btn-download-jar'),
+      btnRefresh: document.getElementById('btn-refresh'),
+      btnNewFile: document.getElementById('btn-new-file'),
+      btnRenameFile: document.getElementById('btn-rename-file'),
+      btnDeleteFile: document.getElementById('btn-delete-file'),
+      fileTree: document.getElementById('file-tree'),
+      statusLog: document.getElementById('status-log')
+    };
+
+    function log(message, level = 'info') {
+      const line = document.createElement('div');
+      line.className = `log-line ${level}`;
+      const time = new Date().toLocaleTimeString('uk-UA', { hour12: false });
+      line.textContent = `[${time}] ${message}`;
+      el.statusLog.appendChild(line);
+      el.statusLog.scrollTop = el.statusLog.scrollHeight;
+    }
+
+    function setConnState(mode, text) {
+      el.connDot.className = `dot ${mode}`;
+      el.connText.textContent = text;
+    }
+
+    function setWfState(mode, text) {
+      el.wfDot.className = `dot ${mode}`;
+      el.wfStatus.textContent = text;
+    }
+
+    function updateDownloadLink() {
+      const owner = (el.owner.value || state.owner || 'maxuta718').trim();
+      const repo = (el.repo.value || state.repo || 'modcreator').trim();
+      el.btnDownloadJar.href = `https://github.com/${owner}/${repo}/raw/refs/heads/main/builds/mod-latest.jar`;
+    }
+
+    function updateButtons() {
+      const connected = Boolean(state.owner && state.repo && state.token);
+      el.btnRefresh.disabled = !connected;
+      el.btnNewFile.disabled = !connected;
+      el.btnRunWf.disabled = !connected;
+      const hasFile = Boolean(state.activePath);
+      el.btnSave.disabled = !(connected && hasFile);
+      el.btnRenameFile.disabled = !(connected && hasFile);
+      el.btnDeleteFile.disabled = !(connected && hasFile);
+      updateDownloadLink();
+    }
+
+    function setDirty(dirty) {
+      state.isDirty = dirty;
+      if (!state.activePath) {
+        el.currentFile.textContent = 'Файл не вибрано';
+        updateButtons();
+        return;
+      }
+      el.currentFile.innerHTML = dirty
+        ? `${escapeHtml(state.activePath)}<span class="dirty-badge">●</span>`
+        : escapeHtml(state.activePath);
+      updateButtons();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function guessLanguage(path) {
+      const lower = path.toLowerCase();
+      if (lower.endsWith('.java')) return 'java';
+      if (lower.endsWith('.json')) return 'json';
+      if (lower.endsWith('.yml') || lower.endsWith('.yaml')) return 'yaml';
+      if (lower.endsWith('.gradle') || lower.endsWith('.kts')) return 'groovy';
+      if (lower.endsWith('.xml')) return 'xml';
+      if (lower.endsWith('.md')) return 'markdown';
+      if (lower.endsWith('.js')) return 'javascript';
+      if (lower.endsWith('.html')) return 'html';
+      if (lower.endsWith('.css')) return 'css';
+      if (lower.endsWith('.properties')) return 'ini';
+      return 'plaintext';
+    }
+
+    function toBase64Utf8(text) {
+      const bytes = new TextEncoder().encode(text);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary);
+    }
+
+    function fromBase64Utf8(base64) {
+      const clean = base64.replace(/\n/g, '');
+      const binary = atob(clean);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return new TextDecoder().decode(bytes);
+    }
+
+    async function ghRequest(endpoint, options = {}) {
+      const url = `https://api.github.com${endpoint}`;
+      const headers = {
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(options.headers || {})
+      };
+      if (state.token) {
+        headers['Authorization'] = `Bearer ${state.token}`;
+      }
+      const res = await fetch(url, { ...options, headers });
+      if (res.status === 204) return null;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || `GitHub API error ${res.status}`);
+      }
+      return data;
+    }
+
+    function initMonaco() {
+      if (typeof require === 'undefined') {
+        log('Не вдалося завантажити Monaco loader.', 'err');
+        return;
+      }
+      require.config({
+        paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.47.0/min/vs' }
+      });
+      require(['vs/editor/editor.main'], () => {
+        state.editor = monaco.editor.create(document.getElementById('editor-container'), {
+          value: '// Оберіть файл зліва або створіть новий файл\n',
+          language: 'java',
+          theme: 'vs-dark',
+          automaticLayout: true,
+          fontSize: 13,
+          minimap: { enabled: true }
+        });
+        state.monacoReady = true;
+
+        state.editor.onDidChangeModelContent(() => {
+          if (!state.activePath) return;
+          setDirty(true);
+          try {
+            localStorage.setItem(
+              `${STORAGE_KEYS.draftPrefix}${state.owner}/${state.repo}/${state.activePath}`,
+              state.editor.getValue()
+            );
+          } catch (_) {}
+        });
+
+        log('Monaco Editor ініціалізовано.', 'ok');
+      });
+    }
+
+    function renderTree(items) {
+      el.fileTree.innerHTML = '';
+      if (!items.length) {
+        el.fileTree.innerHTML = '<div class="tree-empty">Репозиторій порожній. Натисніть <strong>+ Файл</strong>, щоб додати перший файл.</div>';
+        return;
+      }
+
+      const sorted = [...items].sort((a, b) => a.path.localeCompare(b.path));
+      for (const item of sorted) {
+        if (item.type !== 'blob') continue;
+        const row = document.createElement('div');
+        row.className = `tree-item ${state.activePath === item.path ? 'active' : ''}`;
+        row.innerHTML = `<span class="icon">📄</span><span class="name" title="${escapeHtml(item.path)}">${escapeHtml(item.path)}</span>`;
+        row.addEventListener('click', () => openFile(item.path));
+        el.fileTree.appendChild(row);
+      }
+    }
+
+    async function loadRepoTree() {
+      setConnState('busy', 'Завантаження дерева...');
+      try {
+        const repoInfo = await ghRequest(`/repos/${state.owner}/${state.repo}`);
+        state.branch = repoInfo.default_branch || 'main';
+        document.getElementById('branch-label').textContent = state.branch;
+
+        const treeData = await ghRequest(`/repos/${state.owner}/${state.repo}/git/trees/${encodeURIComponent(state.branch)}?recursive=1`);
+        state.tree = Array.isArray(treeData.tree) ? treeData.tree : [];
+        renderTree(state.tree);
+        setConnState('online', `${state.owner}/${state.repo}`);
+        log(`Завантажено файлів: ${state.tree.filter(x => x.type === 'blob').length} (гілка ${state.branch}).`, 'ok');
+        await refreshWorkflowStatus();
+      } catch (err) {
+        setConnState('error', 'Помилка підключення');
+        log(`Помилка завантаження репозиторію: ${err.message}`, 'err');
+      }
+      updateButtons();
+    }
+
+    async function openFile(path) {
+      if (state.isDirty && state.activePath && state.activePath !== path) {
+        const ok = confirm(`У файлі "${state.activePath}" є незбережені зміни. Переключитися без збереження у GitHub?`);
+        if (!ok) return;
+      }
+
+      setConnState('busy', `Читання ${path}...`);
+      try {
+        const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+        const data = await ghRequest(`/repos/${state.owner}/${state.repo}/contents/${encodedPath}?ref=${encodeURIComponent(state.branch)}`);
+        state.activePath = path;
+        state.activeSha = data.sha;
+
+        let content = data.content ? fromBase64Utf8(data.content) : '';
+        let restoredDraft = false;
+
+        try {
+          const draft = localStorage.getItem(`${STORAGE_KEYS.draftPrefix}${state.owner}/${state.repo}/${path}`);
+          if (draft !== null && draft !== content) {
+            content = draft;
+            restoredDraft = true;
+          }
+        } catch (_) {}
+
+        if (state.editor && state.monacoReady) {
+          const model = state.editor.getModel();
+          monaco.editor.setModelLanguage(model, guessLanguage(path));
+          state.editor.setValue(content);
+        }
+
+        setDirty(restoredDraft);
+        renderTree(state.tree);
+        setConnState('online', `${state.owner}/${state.repo}`);
+        log(restoredDraft ? `Відкрито ${path} (відновлено локальний чернетку).` : `Відкрито ${path}.`, restoredDraft ? 'warn' : 'info');
+      } catch (err) {
+        setConnState('online', `${state.owner}/${state.repo}`);
+        log(`Не вдалося відкрити ${path}: ${err.message}`, 'err');
+      }
+      updateButtons();
+    }
+
+    async function saveCurrentFile() {
+      if (!state.activePath || !state.editor) return;
+      const path = state.activePath;
+      const content = state.editor.getValue();
+      setConnState('busy', `Збереження ${path}...`);
+
+      try {
+        const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+        let sha = state.activeSha;
+        if (!sha) {
+          try {
+            const existing = await ghRequest(`/repos/${state.owner}/${state.repo}/contents/${encodedPath}?ref=${encodeURIComponent(state.branch)}`);
+            sha = existing.sha;
+          } catch (_) {}
+        }
+
+        const body = {
+          message: `Update ${path} via MC Mod Web IDE`,
+          content: toBase64Utf8(content),
+          branch: state.branch,
+          ...(sha ? { sha } : {})
+        };
+
+        const res = await ghRequest(`/repos/${state.owner}/${state.repo}/contents/${encodedPath}`, {
+          method: 'PUT',
+          body: JSON.stringify(body)
+        });
+
+        state.activeSha = res.content?.sha || null;
+        try {
+          localStorage.removeItem(`${STORAGE_KEYS.draftPrefix}${state.owner}/${state.repo}/${path}`);
+        } catch (_) {}
+
+        setDirty(false);
+        setConnState('online', `${state.owner}/${state.repo}`);
+        log(`Збережено ${path} у гілку ${state.branch}.`, 'ok');
+        await loadRepoTree();
+      } catch (err) {
+        setConnState('online', `${state.owner}/${state.repo}`);
+        log(`Помилка збереження ${path}: ${err.message}`, 'err');
+      }
+    }
+
+    async function createNewFile() {
+      const path = prompt('Введіть шлях нового файлу (наприклад: src/main/java/com/example/Mod.java):');
+      if (!path) return;
+      const cleanPath = path.trim().replace(/^\/+/, '');
+      if (!cleanPath) return;
+
+      setConnState('busy', `Створення ${cleanPath}...`);
+      try {
+        const encodedPath = cleanPath.split('/').map(encodeURIComponent).join('/');
+        const res = await ghRequest(`/repos/${state.owner}/${state.repo}/contents/${encodedPath}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            message: `Create ${cleanPath} via MC Mod Web IDE`,
+            content: toBase64Utf8(''),
+            branch: state.branch
+          })
+        });
+
+        setConnState('online', `${state.owner}/${state.repo}`);
+        log(`Створено файл ${cleanPath}.`, 'ok');
+        await loadRepoTree();
+        await openFile(cleanPath);
+      } catch (err) {
+        setConnState('online', `${state.owner}/${state.repo}`);
+        log(`Помилка створення ${cleanPath}: ${err.message}`, 'err');
+      }
+    }
+
+    async function renameCurrentFile() {
+      if (!state.activePath || !state.editor) return;
+      const oldPath = state.activePath;
+      const nextPath = prompt('Новий шлях файлу:', oldPath);
+      if (!nextPath) return;
+      const newPath = nextPath.trim().replace(/^\/+/, '');
+      if (!newPath || newPath === oldPath) return;
+
+      setConnState('busy', `Перейменування ${oldPath}...`);
+      try {
+        const content = state.editor.getValue();
+        const encodedNew = newPath.split('/').map(encodeURIComponent).join('/');
+        const encodedOld = oldPath.split('/').map(encodeURIComponent).join('/');
+
+        await ghRequest(`/repos/${state.owner}/${state.repo}/contents/${encodedNew}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            message: `Rename ${oldPath} to ${newPath} via MC Mod Web IDE`,
+            content: toBase64Utf8(content),
+            branch: state.branch
+          })
+        });
+
+        const oldMeta = await ghRequest(`/repos/${state.owner}/${state.repo}/contents/${encodedOld}?ref=${encodeURIComponent(state.branch)}`);
+        await ghRequest(`/repos/${state.owner}/${state.repo}/contents/${encodedOld}`, {
+          method: 'DELETE',
+          body: JSON.stringify({
+            message: `Remove ${oldPath} after rename via MC Mod Web IDE`,
+            sha: oldMeta.sha,
+            branch: state.branch
+          })
+        });
+
+        try {
+          localStorage.removeItem(`${STORAGE_KEYS.draftPrefix}${state.owner}/${state.repo}/${oldPath}`);
+        } catch (_) {}
+
+        state.activePath = null;
+        state.activeSha = null;
+        setDirty(false);
+        setConnState('online', `${state.owner}/${state.repo}`);
+        log(`Перейменовано ${oldPath} → ${newPath}.`, 'ok');
+        await loadRepoTree();
+        await openFile(newPath);
+      } catch (err) {
+        setConnState('online', `${state.owner}/${state.repo}`);
+        log(`Помилка перейменування: ${err.message}`, 'err');
+      }
+    }
+
+    async function deleteCurrentFile() {
+      if (!state.activePath) return;
+      const path = state.activePath;
+      if (!confirm(`Видалити файл "${path}" з репозиторію?`)) return;
+
+      setConnState('busy', `Видалення ${path}...`);
+      try {
+        const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+        const meta = await ghRequest(`/repos/${state.owner}/${state.repo}/contents/${encodedPath}?ref=${encodeURIComponent(state.branch)}`);
+        await ghRequest(`/repos/${state.owner}/${state.repo}/contents/${encodedPath}`, {
+          method: 'DELETE',
+          body: JSON.stringify({
+            message: `Delete ${path} via MC Mod Web IDE`,
+            sha: meta.sha,
+            branch: state.branch
+          })
+        });
+
+        try {
+          localStorage.removeItem(`${STORAGE_KEYS.draftPrefix}${state.owner}/${state.repo}/${path}`);
+        } catch (_) {}
+
+        state.activePath = null;
+        state.activeSha = null;
+        setDirty(false);
+        if (state.editor && state.monacoReady) {
+          state.editor.setValue('');
+        }
+        setConnState('online', `${state.owner}/${state.repo}`);
+        log(`Видалено файл ${path}.`, 'ok');
+        await loadRepoTree();
+      } catch (err) {
+        setConnState('online', `${state.owner}/${state.repo}`);
+        log(`Помилка видалення ${path}: ${err.message}`, 'err');
+      }
+    }
+
+    async function refreshWorkflowStatus() {
+      if (!state.owner || !state.repo || !state.token) return;
+      try {
+        const data = await ghRequest(`/repos/${state.owner}/${state.repo}/actions/runs?per_page=1`);
+        const run = data.workflow_runs?.[0];
+        if (!run) {
+          setWfState('', 'Actions: немає запусків');
+          return;
+        }
+        if (run.status === 'in_progress' || run.status === 'queued') {
+          setWfState('busy', `Actions: ${run.status}`);
+        } else if (run.conclusion === 'success') {
+          setWfState('online', 'Actions: success');
+        } else {
+          setWfState('error', `Actions: ${run.conclusion || run.status}`);
+        }
+      } catch (_) {
+        setWfState('', 'Actions: —');
+      }
+    }
+
+    async function triggerWorkflow() {
+      if (!state.owner || !state.repo || !state.token) return;
+      setWfState('busy', 'Actions: запуск...');
+      try {
+        await ghRequest(`/repos/${state.owner}/${state.repo}/actions/workflows/build.yml/dispatches`, {
+          method: 'POST',
+          body: JSON.stringify({ ref: state.branch })
+        });
+        log('Запущено workflow build.yml.', 'ok');
+        setTimeout(refreshWorkflowStatus, 2500);
+      } catch (err) {
+        setWfState('error', 'Actions: помилка запуску');
+        log(`Не вдалося запустити workflow: ${err.message}`, 'err');
+      }
+    }
+
+    function connect() {
+      state.owner = el.owner.value.trim();
+      state.repo = el.repo.value.trim();
+      state.token = el.token.value.trim();
+
+      if (!state.owner || !state.repo || !state.token) {
+        log('Заповніть Owner, Repo та PAT Token.', 'warn');
+        return;
+      }
+
+      try {
+        localStorage.setItem(STORAGE_KEYS.owner, state.owner);
+        localStorage.setItem(STORAGE_KEYS.repo, state.repo);
+        localStorage.setItem(STORAGE_KEYS.token, state.token);
+      } catch (_) {}
+
+      updateButtons();
+      loadRepoTree();
+      clearInterval(state.wfTimer);
+      state.wfTimer = setInterval(refreshWorkflowStatus, 15000);
+    }
+
+    function disconnect() {
+      state.token = '';
+      state.activePath = null;
+      state.activeSha = null;
+      setDirty(false);
+      el.token.value = '';
+      try {
+        localStorage.removeItem(STORAGE_KEYS.token);
+      } catch (_) {}
+      clearInterval(state.wfTimer);
+      setConnState('', 'Не підключено');
+      setWfState('', 'Actions: —');
+      el.fileTree.innerHTML = '<div class="tree-empty">Токен очищено. Введіть дані для повторного підключення.</div>';
+      updateButtons();
+      log('Відключено та очищено збережений токен.', 'info');
+    }
+
+    // Прив'язка подій
+    el.btnConnect.addEventListener('click', connect);
+    el.btnDisconnect.addEventListener('click', disconnect);
+    el.btnRefresh.addEventListener('click', loadRepoTree);
+    el.btnNewFile.addEventListener('click', createNewFile);
+    el.btnRenameFile.addEventListener('click', renameCurrentFile);
+    el.btnDeleteFile.addEventListener('click', deleteCurrentFile);
+    el.btnSave.addEventListener('click', saveCurrentFile);
+    el.btnRunWf.addEventListener('click', triggerWorkflow);
+    el.owner.addEventListener('input', updateDownloadLink);
+    el.repo.addEventListener('input', updateDownloadLink);
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!el.btnSave.disabled) saveCurrentFile();
+      }
+    });
+
+    // Ініціалізація з localStorage
+    try {
+      el.owner.value = localStorage.getItem(STORAGE_KEYS.owner) || 'maxuta718';
+      el.repo.value = localStorage.getItem(STORAGE_KEYS.repo) || 'modcreator';
+      const savedToken = localStorage.getItem(STORAGE_KEYS.token) || '';
+      if (savedToken) el.token.value = savedToken;
+    } catch (_) {
+      el.owner.value = 'maxuta718';
+      el.repo.value = 'modcreator';
+    }
+
+    updateButtons();
+    initMonaco();
+    if (el.token.value.trim()) {
+      connect();
+    }
+  </script>
+</body>
+</html>
