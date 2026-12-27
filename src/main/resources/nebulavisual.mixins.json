@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "com.nebulavisual.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "TitleScreenMixin",
+    "MinecraftClientAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
