@@ -58,6 +58,8 @@ public class NebulaVisualClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ModConfig.load();
+        DiscordRpc.start("Playing with NebulaVisuals", "Minecraft 1.21.11", "logo");
+        Runtime.getRuntime().addShutdownHook(new Thread(DiscordRpc::stop, "NebulaVisuals-RPC-Shutdown"));
 
         openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.nebulavisual.clickgui",
@@ -130,7 +132,6 @@ public class NebulaVisualClient implements ClientModInitializer {
         int screenW = client.getWindow().getScaledWidth();
         int screenH = client.getWindow().getScaledHeight();
 
-        // 1. Compact Nebula watermark capsule
         if (cfg.watermark) {
             int fpsPingTextW = cfg.fpsPing
                     ? textRenderer.getWidth(" | " + client.getCurrentFps() + " FPS | " + getPing(client) + " ms")
@@ -145,7 +146,6 @@ public class NebulaVisualClient implements ClientModInitializer {
             renderWatermarkAt(context, textRenderer, client, wmX, wmY);
         }
 
-        // 2. Keystrokes
         if (cfg.keystrokes) {
             int keyW = 64;
             int keyH = 74;
@@ -154,7 +154,6 @@ public class NebulaVisualClient implements ClientModInitializer {
             renderKeystrokes(context, textRenderer, client.options, x, y);
         }
 
-        // 3. CPS
         if (cfg.cps) {
             String cpsLine = "CPS: " + leftClicks.size() + " LMB | " + rightClicks.size() + " RMB";
             int cpsW = textRenderer.getWidth(cpsLine) + 12;
@@ -166,17 +165,14 @@ public class NebulaVisualClient implements ClientModInitializer {
             context.drawText(textRenderer, cpsLine, cpsX + 6, cpsY + 3, TEXT_LIGHT, false);
         }
 
-        // 5. Armor HUD
         if (cfg.armorHud) {
             drawArmorHud(context, textRenderer, client.player, screenW, screenH, cfg.armorPos);
         }
 
-        // 6. Potion HUD
         if (cfg.potionHud) {
             drawPotionHud(context, textRenderer, client.player, screenW, screenH, cfg.potionPos);
         }
 
-        // 7. Target HUD + статус друга
         if (cfg.targetHud && lastTarget != null) {
             drawTargetHud(context, textRenderer, lastTarget, cfg.friendTag, screenW, screenH, cfg.targetPos);
         }
