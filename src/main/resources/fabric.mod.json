@@ -18,7 +18,9 @@
       "com.nebulavisual.NebulaVisualClient"
     ]
   },
-  "mixins": [],
+  "mixins": [
+    "nebulavisual.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.16.10",
     "minecraft": "1.21.11",
