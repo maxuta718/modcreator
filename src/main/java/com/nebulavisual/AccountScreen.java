@@ -43,8 +43,7 @@ public class AccountScreen extends Screen {
                         offlineUuid,
                         "0",
                         Optional.empty(),
-                        Optional.empty(),
-                        Session.AccountType.LEGACY
+                        Optional.empty()
                 );
                 ((MinecraftClientAccessor) this.client).setSession(newSession);
                 this.status = Text.literal("Ник изменён на: " + name).formatted(Formatting.GREEN);
