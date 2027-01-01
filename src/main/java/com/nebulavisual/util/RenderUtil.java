@@ -3,6 +3,20 @@ package com.nebulavisual.util;
 import net.minecraft.client.gui.DrawContext;
 
 public final class RenderUtil {
+    private static final int MAX_CACHE_RADIUS = 16;
+    private static final int[][] OFFSET_CACHE = new int[MAX_CACHE_RADIUS + 1][];
+
+    static {
+        for (int r = 1; r <= MAX_CACHE_RADIUS; r++) {
+            int[] offsets = new int[r];
+            for (int i = 0; i < r; i++) {
+                int dy = r - i;
+                int dx = (int) Math.round(Math.sqrt((double) r * r - (double) dy * dy));
+                offsets[i] = Math.max(0, r - dx);
+            }
+            OFFSET_CACHE[r] = offsets;
+        }
+    }
 
     private RenderUtil() {
     }
@@ -16,7 +30,7 @@ public final class RenderUtil {
             int radius,
             int color
     ) {
-        if (width <= 0 || height <= 0) {
+        if (width <= 0 || height <= 0 || (color >>> 24) == 0) {
             return;
         }
         if (radius <= 0) {
@@ -25,25 +39,34 @@ public final class RenderUtil {
         }
 
         int r = Math.min(radius, Math.min(width / 2, height / 2));
+        if (r <= 0) {
+            context.fill(x, y, x + width, y + height, color);
+            return;
+        }
 
-        // Центральная крестовина без перекрытия углов
-        context.fill(x + r, y, x + width - r, y + height, color);
-        context.fill(x, y + r, x + r, y + height - r, color);
-        context.fill(x + width - r, y + r, x + width, y + height - r, color);
+        // Середина без угловых полос (убирает двойной альфа-шов)
+        int midTop = y + r;
+        int midBottom = y + height - r;
+        if (midBottom > midTop) {
+            context.fill(x, midTop, x + width, midBottom, color);
+        }
 
-        // Построчная заливка 4 скруглённых углов
+        int[] offsets = (r <= MAX_CACHE_RADIUS) ? OFFSET_CACHE[r] : computeOffsets(r);
+
+        // Верхние и нижние скруглённые строки
         for (int i = 0; i < r; i++) {
-            int dy = r - i;
-            int dx = (int) Math.round(Math.sqrt((double) r * r - (double) dy * dy));
-            int offset = r - dx;
+            int offset = offsets[i];
+            int left = x + offset;
+            int right = x + width - offset;
+            if (right <= left) continue;
 
-            // Верхний левый и верхний правый
-            context.fill(x + offset, y + i, x + r, y + i + 1, color);
-            context.fill(x + width - r, y + i, x + width - offset, y + i + 1, color);
+            int topY = y + i;
+            int bottomY = y + height - i - 1;
 
-            // Нижний левый и нижний правый
-            context.fill(x + offset, y + height - i - 1, x + r, y + height - i, color);
-            context.fill(x + width - r, y + height - i - 1, x + width - offset, y + height - i, color);
+            context.fill(left, topY, right, topY + 1, color);
+            if (bottomY > topY) {
+                context.fill(left, bottomY, right, bottomY + 1, color);
+            }
         }
     }
 
@@ -64,5 +87,15 @@ public final class RenderUtil {
 
         drawRoundedRect(context, x - 1, y - 1, width + 2, height + 2, radius + 1, borderColor);
         drawRoundedRect(context, x, y, width, height, radius, bgColor);
+    }
+
+    private static int[] computeOffsets(int r) {
+        int[] offsets = new int[r];
+        for (int i = 0; i < r; i++) {
+            int dy = r - i;
+            int dx = (int) Math.round(Math.sqrt((double) r * r - (double) dy * dy));
+            offsets[i] = Math.max(0, r - dx);
+        }
+        return offsets;
     }
 }
