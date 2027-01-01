@@ -1,0 +1,27 @@
+package com.nebulavisual.module;
+
+import java.util.List;
+
+public enum ModuleCategory {
+    HUD("HUD", List.of("Info", "Counters", "Combat")),
+    VISUALS("Visuals", List.of("World", "Entities")),
+    PVP("PvP", List.of("Combat")),
+    FRIENDS("Friends", List.of("List")),
+    INTERFACE("Interface", List.of("Theme", "Layout"));
+
+    private final String title;
+    private final List<String> subCategories;
+
+    ModuleCategory(String title, List<String> subCategories) {
+        this.title = title;
+        this.subCategories = List.copyOf(subCategories);
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public List<String> getSubCategories() {
+        return subCategories;
+    }
+}
