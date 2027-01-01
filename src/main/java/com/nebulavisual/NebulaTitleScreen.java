@@ -1,5 +1,6 @@
 package com.nebulavisual;
 
+import com.nebulavisual.util.RenderUtil;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
@@ -12,6 +13,7 @@ import net.minecraft.util.Identifier;
 
 public class NebulaTitleScreen extends Screen {
     private static final Identifier BG_TEX = Identifier.of("nebulavisual", "textures/gui/menu_bg.png");
+    private static final int BUTTON_RADIUS = 6;
 
     public NebulaTitleScreen() {
         super(Text.literal("NebulaVisuals"));
@@ -66,8 +68,7 @@ public class NebulaTitleScreen extends Screen {
                 Text.literal("NebulaVisuals · 1.21.11").styled(s -> s.withColor(0xFF8E96A8)),
                 this.width / 2, this.height / 2 - 10, 0xFFFFFFFF);
 
-        super.render(context, mouseX, mouseY, delta);
-
+        // Рисуем кастомные скруглённые кнопки поверх логики виджетов (без ванильного прямоугольника)
         for (var child : this.children()) {
             if (child instanceof ButtonWidget btn && btn.visible) {
                 int bx = btn.getX();
@@ -85,11 +86,9 @@ public class NebulaTitleScreen extends Screen {
                         ? (hovered ? 0xFFFF9B9B : 0xFFE08A8A)
                         : (hovered ? 0xFFFFFFFF : 0xFFD6DCE6);
 
-                context.fill(bx, by, bx + bw, by + bh, bg);
-                context.fill(bx, by, bx + bw, by + 1, border);
-                context.fill(bx, by + bh - 1, bx + bw, by + bh, border);
-                context.fill(bx, by, bx + 1, by + bh, border);
-                context.fill(bx + bw - 1, by, bx + bw, by + bh, border);
+                // Рамка на 1px шире фона
+                RenderUtil.drawRoundedRect(context, bx - 1, by - 1, bw + 2, bh + 2, BUTTON_RADIUS + 1, border);
+                RenderUtil.drawRoundedRect(context, bx, by, bw, bh, BUTTON_RADIUS, bg);
                 context.drawCenteredTextWithShadow(this.textRenderer, btn.getMessage(),
                         bx + bw / 2, by + (bh - 8) / 2, textColor);
             }
