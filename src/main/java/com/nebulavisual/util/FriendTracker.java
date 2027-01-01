@@ -53,9 +53,8 @@ public final class FriendTracker {
 
         Set<String> currentLower = new HashSet<>();
         for (PlayerListEntry entry : client.getNetworkHandler().getPlayerList()) {
-            if (entry.getProfile() == null) continue;
-            String rawName = entry.getProfile().getName();
-            if (rawName == null) continue;
+            String rawName = extractProfileName(entry);
+            if (rawName == null || rawName.isBlank()) continue;
 
             String lower = rawName.toLowerCase(Locale.ROOT);
             if (!FRIENDS_LOWER.contains(lower)) continue;
@@ -82,5 +81,23 @@ public final class FriendTracker {
 
         ONLINE_FRIENDS_LOWER.clear();
         ONLINE_FRIENDS_LOWER.addAll(currentLower);
+    }
+
+    private static String extractProfileName(PlayerListEntry entry) {
+        if (entry == null) return null;
+        Object profile = entry.getProfile();
+        if (profile != null) {
+            for (String methodName : new String[]{"name", "getName"}) {
+                try {
+                    var method = profile.getClass().getMethod(methodName);
+                    Object value = method.invoke(profile);
+                    if (value instanceof String str && !str.isBlank()) {
+                        return str;
+                    }
+                } catch (ReflectiveOperationException ignored) {
+                }
+            }
+        }
+        return entry.getDisplayName() != null ? entry.getDisplayName().getString() : null;
     }
 }
