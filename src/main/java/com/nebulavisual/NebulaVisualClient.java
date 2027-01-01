@@ -1,5 +1,9 @@
 package com.nebulavisual;
 
+import com.nebulavisual.module.ModuleManager;
+import com.nebulavisual.util.BindManager;
+import com.nebulavisual.util.FriendTracker;
+import com.nebulavisual.util.RenderUtil;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -59,7 +63,10 @@ public class NebulaVisualClient implements ClientModInitializer {
     public void onInitializeClient() {
         ModConfig.load();
         DiscordRpc.start("Playing with NebulaVisuals", "Minecraft 1.21.11", "logo");
-        Runtime.getRuntime().addShutdownHook(new Thread(DiscordRpc::stop, "NebulaVisuals-RPC-Shutdown"));
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            ModConfig.save();
+            DiscordRpc.stop();
+        }, "NebulaVisuals-RPC-Shutdown"));
 
         openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.nebulavisual.clickgui",
@@ -77,11 +84,15 @@ public class NebulaVisualClient implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            ModConfig.tickSave();
             if (client.player == null) return;
 
             while (openGuiKey.wasPressed()) {
                 client.setScreen(new ClickGuiScreen());
             }
+
+            BindManager.tick(client, ModuleManager.getAll());
+            FriendTracker.tick(client);
 
             long now = System.currentTimeMillis();
             boolean attackDown = client.options.attackKey.isPressed();
@@ -132,62 +143,79 @@ public class NebulaVisualClient implements ClientModInitializer {
         int screenW = client.getWindow().getScaledWidth();
         int screenH = client.getWindow().getScaledHeight();
 
-        if (cfg.watermark) {
-            int fpsPingTextW = cfg.fpsPing
+        boolean showWatermark = ModuleManager.isEnabled("watermark");
+        boolean showFpsPing = ModuleManager.isEnabled("fps_ping");
+        boolean showCoords = ModuleManager.isEnabled("coords");
+        boolean showKeystrokes = ModuleManager.isEnabled("keystrokes");
+        boolean showCps = ModuleManager.isEnabled("cps");
+        boolean showArmor = ModuleManager.isEnabled("armor_hud");
+        boolean showPotions = ModuleManager.isEnabled("potion_hud");
+        boolean showTarget = ModuleManager.isEnabled("target_hud");
+        boolean showFriendTag = ModuleManager.isEnabled("friend_tag");
+        boolean roundedUi = ModuleManager.isEnabled("rounded_ui");
+
+        if (showWatermark) {
+            int fpsPingTextW = showFpsPing
                     ? textRenderer.getWidth(" | " + client.getCurrentFps() + " FPS | " + getPing(client) + " ms")
                     : 0;
-            int coordsTextW = cfg.xyz
+            int coordsTextW = showCoords
                     ? textRenderer.getWidth(" | " + formatCoordinate(client.player.getX()) + " " +
                       formatCoordinate(client.player.getY()) + " " + formatCoordinate(client.player.getZ()))
                     : 0;
             int wmW = 20 + 8 + textRenderer.getWidth("NebulaVisuals") + fpsPingTextW + coordsTextW + 14;
             int wmX = clampPosition(cfg.watermarkPos.x, 8, wmW, screenW);
             int wmY = clampPosition(cfg.watermarkPos.y, 8, 22, screenH);
-            renderWatermarkAt(context, textRenderer, client, wmX, wmY);
+            renderWatermarkAt(context, textRenderer, client, wmX, wmY, showFpsPing, showCoords, roundedUi);
         }
 
-        if (cfg.keystrokes) {
+        if (showKeystrokes) {
             int keyW = 64;
             int keyH = 74;
             int x = clampPosition(cfg.keystrokesPos.x, 8, keyW, screenW);
             int y = clampPosition(cfg.keystrokesPos.y, screenH - keyH - 8, keyH, screenH);
-            renderKeystrokes(context, textRenderer, client.options, x, y);
+            renderKeystrokes(context, textRenderer, client.options, x, y, roundedUi);
         }
 
-        if (cfg.cps) {
+        if (showCps) {
             String cpsLine = "CPS: " + leftClicks.size() + " LMB | " + rightClicks.size() + " RMB";
             int cpsW = textRenderer.getWidth(cpsLine) + 12;
             int cpsH = 15;
             int cpsX = clampPosition(cfg.cpsPos.x, 8, cpsW, screenW);
             int cpsY = clampPosition(cfg.cpsPos.y, 8, cpsH, screenH);
-            context.fill(cpsX, cpsY, cpsX + cpsW, cpsY + cpsH, PANEL_BG);
+            if (roundedUi) {
+                RenderUtil.drawRoundedRect(context, cpsX, cpsY, cpsW, cpsH, 4, PANEL_BG);
+            } else {
+                context.fill(cpsX, cpsY, cpsX + cpsW, cpsY + cpsH, PANEL_BG);
+            }
             drawBorder(context, cpsX, cpsY, cpsW, cpsH, WATERMARK_BORDER);
             context.drawText(textRenderer, cpsLine, cpsX + 6, cpsY + 3, TEXT_LIGHT, false);
         }
 
-        if (cfg.armorHud) {
+        if (showArmor) {
             drawArmorHud(context, textRenderer, client.player, screenW, screenH, cfg.armorPos);
         }
 
-        if (cfg.potionHud) {
-            drawPotionHud(context, textRenderer, client.player, screenW, screenH, cfg.potionPos);
+        if (showPotions) {
+            drawPotionHud(context, textRenderer, client.player, screenW, screenH, cfg.potionPos, roundedUi);
         }
 
-        if (cfg.targetHud && lastTarget != null) {
-            drawTargetHud(context, textRenderer, lastTarget, cfg.friendTag, screenW, screenH, cfg.targetPos);
+        if (showTarget && lastTarget != null) {
+            drawTargetHud(context, textRenderer, lastTarget, showFriendTag, screenW, screenH, cfg.targetPos, roundedUi);
         }
     }
 
-    private int renderWatermark(DrawContext context, TextRenderer tr, MinecraftClient client, int screenW, int screenH) {
-        int x = clampPosition(ModConfig.get().watermarkPos.x, 8, 1, screenW);
-        int y = clampPosition(ModConfig.get().watermarkPos.y, 8, 18, screenH);
-        return renderWatermarkAt(context, tr, client, x, y);
-    }
-
-    private int renderWatermarkAt(DrawContext context, TextRenderer tr, MinecraftClient client, int x, int y) {
-        ModConfig.Data cfg = ModConfig.get();
-        String fpsPing = cfg.fpsPing ? " | " + client.getCurrentFps() + " FPS | " + getPing(client) + " ms" : "";
-        String coords = cfg.xyz
+    private int renderWatermarkAt(
+            DrawContext context,
+            TextRenderer tr,
+            MinecraftClient client,
+            int x,
+            int y,
+            boolean showFpsPing,
+            boolean showCoords,
+            boolean roundedUi
+    ) {
+        String fpsPing = showFpsPing ? " | " + client.getCurrentFps() + " FPS | " + getPing(client) + " ms" : "";
+        String coords = showCoords
                 ? " | " + formatCoordinate(client.player.getX()) + " " +
                   formatCoordinate(client.player.getY()) + " " + formatCoordinate(client.player.getZ())
                 : "";
@@ -198,12 +226,21 @@ public class NebulaVisualClient implements ClientModInitializer {
         int w = badgeW + 8 + titleW + (fpsPing.isEmpty() && coords.isEmpty() ? 0 : detailsW) + 14;
         int h = 22;
 
-        drawRoundedPanel(context, x, y, w, h, 5, WATERMARK_BG);
-        drawRoundedBorder(context, x, y, w, h, 5, NEBULA_ACCENT);
+        if (roundedUi) {
+            RenderUtil.drawRoundedRect(context, x, y, w, h, 5, WATERMARK_BG);
+            drawRoundedBorder(context, x, y, w, h, 5, NEBULA_ACCENT);
+        } else {
+            context.fill(x, y, x + w, y + h, WATERMARK_BG);
+            drawBorder(context, x, y, w, h, NEBULA_ACCENT);
+        }
 
         int badgeX = x + 4;
         int badgeY = y + 3;
-        drawRoundedPanel(context, badgeX, badgeY, 16, 16, 4, NEBULA_BADGE);
+        if (roundedUi) {
+            RenderUtil.drawRoundedRect(context, badgeX, badgeY, 16, 16, 4, NEBULA_BADGE);
+        } else {
+            context.fill(badgeX, badgeY, badgeX + 16, badgeY + 16, NEBULA_BADGE);
+        }
         String n = "N";
         context.drawText(tr, n, badgeX + (16 - tr.getWidth(n)) / 2, badgeY + 4, 0xFFFFFFFF, false);
 
@@ -224,34 +261,38 @@ public class NebulaVisualClient implements ClientModInitializer {
         return String.format(Locale.ROOT, "%.1f", value).replace('.', ',');
     }
 
-    private int renderKeystrokes(DrawContext context, TextRenderer textRenderer, GameOptions options, int x, int y) {
+    private int renderKeystrokes(DrawContext context, TextRenderer textRenderer, GameOptions options, int x, int y, boolean roundedUi) {
         int keySize = 20;
         int gap = 2;
 
-        drawKey(context, textRenderer, "W", options.forwardKey.isPressed(), x + keySize + gap, y, keySize, keySize);
+        drawKey(context, textRenderer, "W", options.forwardKey.isPressed(), x + keySize + gap, y, keySize, keySize, roundedUi);
 
         int row2Y = y + keySize + gap;
-        drawKey(context, textRenderer, "A", options.leftKey.isPressed(), x, row2Y, keySize, keySize);
-        drawKey(context, textRenderer, "S", options.backKey.isPressed(), x + keySize + gap, row2Y, keySize, keySize);
-        drawKey(context, textRenderer, "D", options.rightKey.isPressed(), x + (keySize + gap) * 2, row2Y, keySize, keySize);
+        drawKey(context, textRenderer, "A", options.leftKey.isPressed(), x, row2Y, keySize, keySize, roundedUi);
+        drawKey(context, textRenderer, "S", options.backKey.isPressed(), x + keySize + gap, row2Y, keySize, keySize, roundedUi);
+        drawKey(context, textRenderer, "D", options.rightKey.isPressed(), x + (keySize + gap) * 2, row2Y, keySize, keySize, roundedUi);
 
         int mouseY = row2Y + keySize + gap;
         int mouseW = (keySize * 3 + gap * 2 - gap) / 2;
-        drawKey(context, textRenderer, "LMB", prevAttackDown, x, mouseY, mouseW, 16);
-        drawKey(context, textRenderer, "RMB", prevUseDown, x + mouseW + gap, mouseY, mouseW, 16);
+        drawKey(context, textRenderer, "LMB", prevAttackDown, x, mouseY, mouseW, 16, roundedUi);
+        drawKey(context, textRenderer, "RMB", prevUseDown, x + mouseW + gap, mouseY, mouseW, 16, roundedUi);
 
         int spaceY = mouseY + 16 + gap;
         int spaceW = keySize * 3 + gap * 2;
-        drawKey(context, textRenderer, "SPACE", options.jumpKey.isPressed(), x, spaceY, spaceW, 16);
+        drawKey(context, textRenderer, "SPACE", options.jumpKey.isPressed(), x, spaceY, spaceW, 16, roundedUi);
 
         return spaceY + 16;
     }
 
     private void drawKey(DrawContext context, TextRenderer textRenderer, String label, boolean pressed,
-                         int x, int y, int w, int h) {
+                         int x, int y, int w, int h, boolean roundedUi) {
         int bg = pressed ? KEY_ACTIVE_BG : KEY_IDLE_BG;
         int fg = pressed ? TEXT_DARK : TEXT_LIGHT;
-        context.fill(x, y, x + w, y + h, bg);
+        if (roundedUi) {
+            RenderUtil.drawRoundedRect(context, x, y, w, h, 3, bg);
+        } else {
+            context.fill(x, y, x + w, y + h, bg);
+        }
         drawBorder(context, x, y, w, h, WATERMARK_BORDER);
 
         int textX = x + (w - textRenderer.getWidth(label)) / 2;
@@ -284,7 +325,7 @@ public class NebulaVisualClient implements ClientModInitializer {
         }
     }
 
-    private void drawPotionHud(DrawContext context, TextRenderer tr, ClientPlayerEntity player, int screenW, int screenH, ModConfig.HudPosition pos) {
+    private void drawPotionHud(DrawContext context, TextRenderer tr, ClientPlayerEntity player, int screenW, int screenH, ModConfig.HudPosition pos, boolean roundedUi) {
         Collection<StatusEffectInstance> effects = player.getStatusEffects();
         if (effects.isEmpty()) return;
 
@@ -295,7 +336,11 @@ public class NebulaVisualClient implements ClientModInitializer {
             String line = name + " (" + seconds + "s)";
             int w = tr.getWidth(line) + 10;
             int x = clampPosition(pos.x, screenW - w - 8, w, screenW);
-            context.fill(x, y, x + w, y + 14, PANEL_BG);
+            if (roundedUi) {
+                RenderUtil.drawRoundedRect(context, x, y, w, 14, 4, PANEL_BG);
+            } else {
+                context.fill(x, y, x + w, y + 14, PANEL_BG);
+            }
             drawBorder(context, x, y, w, 14, WATERMARK_BORDER);
             context.drawText(tr, line, x + 5, y + 3, TEXT_MUTED, false);
             y += 16;
@@ -309,10 +354,11 @@ public class NebulaVisualClient implements ClientModInitializer {
             boolean showFriendTag,
             int screenW,
             int screenH,
-            ModConfig.HudPosition pos
+            ModConfig.HudPosition pos,
+            boolean roundedUi
     ) {
         String rawName = target.getName().getString();
-        boolean isFriend = target instanceof PlayerEntity && ModConfig.isFriend(rawName);
+        boolean isFriend = target instanceof PlayerEntity && (ModConfig.isFriend(rawName) || FriendTracker.isFriend(rawName));
         String header = rawName + ((showFriendTag && isFriend) ? " [FRIEND]" : "");
 
         int boxW = Math.max(120, tr.getWidth(header) + 16);
@@ -322,7 +368,11 @@ public class NebulaVisualClient implements ClientModInitializer {
 
         int accent = isFriend ? FRIEND_ACCENT : ENEMY_ACCENT;
 
-        context.fill(x, y, x + boxW, y + boxH, 0xE607080B);
+        if (roundedUi) {
+            RenderUtil.drawRoundedRect(context, x, y, boxW, boxH, 5, 0xE607080B);
+        } else {
+            context.fill(x, y, x + boxW, y + boxH, 0xE607080B);
+        }
         drawBorder(context, x, y, boxW, boxH, WATERMARK_BORDER);
         context.fill(x, y, x + boxW, y + 2, accent);
 
@@ -348,13 +398,6 @@ public class NebulaVisualClient implements ClientModInitializer {
         context.fill(x, y + h - 1, x + w, y + h, color);
         context.fill(x, y, x + 1, y + h, color);
         context.fill(x + w - 1, y, x + w, y + h, color);
-    }
-
-    private void drawRoundedPanel(DrawContext context, int x, int y, int w, int h, int radius, int color) {
-        radius = Math.min(radius, Math.min(w, h) / 2);
-        context.fill(x + radius, y, x + w - radius, y + h, color);
-        context.fill(x, y + radius, x + w, y + h - radius, color);
-        context.fill(x + radius, y + radius, x + w - radius, y + h - radius, color);
     }
 
     private void drawRoundedBorder(DrawContext context, int x, int y, int w, int h, int radius, int color) {
